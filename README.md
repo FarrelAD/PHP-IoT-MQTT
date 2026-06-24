@@ -118,7 +118,20 @@ graph TD
 
 ---
 
-## 5. Getting Started
+## 5. REST API Documentation (OpenAPI/Swagger)
+
+This project features self-generating interactive API documentation via **NelmioApiDocBundle** parsed from OpenAPI attributes on controller endpoints.
+
+### Interactive Swagger Console
+When the web server is running locally, you can access the interactive Swagger UI directly in your browser:
+```
+http://localhost:8000/api/doc
+```
+This console provides details on all endpoints, payload property definitions, query validation, and allows other developers to easily invoke mock test requests against your live development server.
+
+---
+
+## 6. Getting Started
 
 ### Prerequisites
 * **PHP 8.2** or higher (with `ctype` and `iconv` extensions enabled)
@@ -171,7 +184,7 @@ php bin/console doctrine:migrations:migrate --no-interaction
 
 ---
 
-## 6. Usage
+## 7. Usage
 
 To run the application locally, you will need to open four separate terminal windows:
 
@@ -205,7 +218,7 @@ php bin/console app:mqtt:simulate-device device-living-room
 
 ---
 
-## 7. Production Deployment Considerations
+## 8. Production Deployment Considerations
 
 When moving this setup into production, keep the following guidelines in mind:
 
