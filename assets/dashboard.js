@@ -60,6 +60,26 @@ function initializeEventListeners() {
             fetchTelemetryData();
         });
     }
+
+    // 6. Search Input filter listener
+    const searchInput = document.getElementById('node-search');
+    if (searchInput) {
+        searchInput.addEventListener('input', filterNodes);
+    }
+
+    // 7. Filter Tabs click listener
+    document.querySelectorAll('.node-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.node-filter-btn').forEach(b => {
+                b.classList.remove('active', 'bg-teal-50', 'text-teal-700');
+                b.classList.add('bg-slate-50', 'text-slate-500');
+            });
+            btn.classList.remove('bg-slate-50', 'text-slate-500');
+            btn.classList.add('active', 'bg-teal-50', 'text-teal-700');
+            
+            filterNodes();
+        });
+    });
 }
 
 function selectDevice(deviceId, element) {
@@ -387,4 +407,26 @@ function showToast(msg, type = 'success') {
         toast.style.transform = 'translateY(-10px)';
         setTimeout(() => toast.remove(), 250);
     }, 3500);
+}
+
+function filterNodes() {
+    const query = (document.getElementById('node-search')?.value || '').toLowerCase();
+    const activeFilter = document.querySelector('.node-filter-btn.active')?.dataset.filter || 'all';
+    
+    document.querySelectorAll('.list-row').forEach(row => {
+        const name = (row.querySelector('h4')?.textContent || '').toLowerCase();
+        const id = (row.querySelector('p')?.textContent || '').toLowerCase();
+        const isOnline = row.querySelector('.status-text')?.textContent.toLowerCase() === 'online';
+        
+        const matchesQuery = name.includes(query) || id.includes(query);
+        const matchesFilter = activeFilter === 'all' || 
+                              (activeFilter === 'online' && isOnline) || 
+                              (activeFilter === 'offline' && !isOnline);
+                              
+        if (matchesQuery && matchesFilter) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
 }
