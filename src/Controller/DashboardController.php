@@ -11,6 +11,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use OpenApi\Attributes as OA;
 
 class DashboardController extends AbstractController
 {
@@ -35,6 +36,53 @@ class DashboardController extends AbstractController
     }
 
     #[Route('/api/device/{deviceId}/telemetry', name: 'app_api_device_telemetry', methods: ['GET'])]
+    #[OA\Get(
+        path: '/api/device/{deviceId}/telemetry',
+        summary: 'Retrieve telemetry logs for a device',
+        parameters: [
+            new OA\Parameter(
+                name: 'deviceId',
+                in: 'path',
+                description: 'The unique device identifier',
+                required: true,
+                schema: new OA\Schema(type: 'string')
+            )
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Success - Returns telemetry logs list',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'deviceId', type: 'string', example: 'device-living-room'),
+                        new OA\Property(property: 'name', type: 'string', example: 'Living Room'),
+                        new OA\Property(property: 'status', type: 'string', example: 'online'),
+                        new OA\Property(property: 'lastSeenAt', type: 'string', format: 'date-time', example: '2026-06-24T14:22:00+07:00'),
+                        new OA\Property(
+                            property: 'telemetry',
+                            type: 'array',
+                            items: new OA\Items(
+                                properties: [
+                                    new OA\Property(property: 'temperature', type: 'number', format: 'float', example: 25.5),
+                                    new OA\Property(property: 'humidity', type: 'number', format: 'float', example: 60.2),
+                                    new OA\Property(property: 'recordedAt', type: 'string', example: '14:22:15')
+                                ]
+                            )
+                        )
+                    ]
+                )
+            ),
+            new OA\Response(
+                response: 404,
+                description: 'Device not found',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'error', type: 'string', example: 'Device not found')
+                    ]
+                )
+            )
+        ]
+    )]
     public function getTelemetry(string $deviceId): JsonResponse
     {
         $deviceRepository = $this->entityManager->getRepository(Device::class);
@@ -66,6 +114,67 @@ class DashboardController extends AbstractController
     }
 
     #[Route('/api/device/{deviceId}/command', name: 'app_api_device_command', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/device/{deviceId}/command',
+        summary: 'Dispatch an operational command to a device',
+        parameters: [
+            new OA\Parameter(
+                name: 'deviceId',
+                in: 'path',
+                description: 'The unique device identifier',
+                required: true,
+                schema: new OA\Schema(type: 'string')
+            )
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'command', type: 'string', description: 'The command to execute (toggle-led, reboot, set-interval)', example: 'toggle-led'),
+                    new OA\Property(property: 'interval', type: 'integer', description: 'Reporting interval in seconds (required only with set-interval)', example: 10)
+                ]
+            )
+        ),
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Command successfully published',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'Command "toggle-led" successfully published to iot/devices/device-living-room/command')
+                    ]
+                )
+            ),
+            new OA\Response(
+                response: 400,
+                description: 'Invalid command payload',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'error', type: 'string', example: 'Invalid command payload')
+                    ]
+                )
+            ),
+            new OA\Response(
+                response: 404,
+                description: 'Device not found',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'error', type: 'string', example: 'Device not found')
+                    ]
+                )
+            ),
+            new OA\Response(
+                response: 500,
+                description: 'Failed to publish command via MQTT broker',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'error', type: 'string', example: 'Failed to publish command via MQTT: Connection refused')
+                    ]
+                )
+            )
+        ]
+    )]
     public function sendCommand(string $deviceId, Request $request): JsonResponse
     {
         $deviceRepository = $this->entityManager->getRepository(Device::class);

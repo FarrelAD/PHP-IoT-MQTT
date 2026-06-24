@@ -1,0 +1,9 @@
+nelmio_api_doc:
+    areas:
+        path_patterns:
+            - ^/api(?!/doc$)
+    documentation:
+        info:
+            title: Luminous IoT REST API
+            description: Real-time telemetry monitoring and hardware command endpoints.
+            version: 1.0.0
