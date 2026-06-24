@@ -254,6 +254,31 @@ Ensure you configure `APP_ENV=prod` and dump your configuration files for produc
 composer dump-env prod
 ```
 
+### 4. Graceful Shutdown & Signal Handling
+The subscriber command implements Symfony's [SignalableCommandInterface](src/Command/MqttSubscribeCommand.php). When the daemon receives a termination signal (`SIGINT` from `Ctrl+C` or `SIGTERM` when a process manager stops it), it:
+1. Interrupts the active MQTT socket connection loop.
+2. Disconnects cleanly from the MQTT broker.
+3. Releases database connections and exits.
+
+> [!NOTE]
+> System signal handling relies on the PHP `pcntl` extension. On platforms where `pcntl` is not supported (such as Windows), Symfony's signal handlers degrade gracefully, ignoring signals without crashing the process.
+
+### 5. Asynchronous Command Offloading
+In the default configuration, executing device commands publishes directly to MQTT synchronously inside the HTTP controller [DashboardController::sendCommand()](src/Controller/DashboardController.php#L178). If you have high traffic or frequent commands, opening a socket on every request is inefficient. You can optimize this with:
+* **Option A: FastCGI Finish Request (Simpler & Zero Infrastructure)**
+  If running under PHP-FPM, call the native `fastcgi_finish_request()` function inside the controller after parsing input. This flushes the JSON response to the user's browser immediately and terminates the HTTP connection. The PHP process then executes the synchronous MQTT publish in the background without keeping the user waiting.
+* **Option B: Database Outbox Pattern**
+  Write the command to an `outbox_commands` database table inside the controller transaction. Have your already-running subscriber daemon query this table periodically (e.g., every second or on loop tick) and dispatch the command. This is reliable, maintains transactional consistency, and uses your existing MySQL DB.
+* **Option C: Symfony Messenger (Enterprise Queue)**
+  Use the built-in Symfony Messenger bundle to dispatch command messages to an external broker (Redis/RabbitMQ) and process them asynchronously in background queue workers.
+
+### 6. Real-Time Client Communication (SSE vs WebSockets)
+The web client dashboard currently uses HTTP Short Polling inside [dashboard.js](assets/dashboard.js) to fetch new telemetry every 3 seconds. To transition to a push-based architecture, consider:
+1. **Server-Sent Events (SSE) via Mercure (Recommended for PHP)**
+   SSE provides unidirectional server-to-client streaming over HTTP/2. Because holding connections open blocks standard PHP-FPM workers, integrate **Symfony Mercure**. The PHP backend publishes updates to a Mercure Hub via simple HTTP POST requests, and the Hub maintains open TCP connections to browser clients.
+2. **WebSockets (Full Duplex)**
+   Provides bidirectional real-time communication. This requires running an asynchronous PHP runtime (like Swoole, RoadRunner, or ReactPHP) or running a Node.js socket server alongside your PHP application.
+
 ---
 
 ## License

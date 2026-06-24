@@ -8,19 +8,23 @@ use App\Service\MqttService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Command\SignalableCommandInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use PhpMqtt\Client\Exceptions\MqttClientException;
+use PhpMqtt\Client\MqttClient;
 
 #[AsCommand(
     name: 'app:mqtt:subscribe',
     description: 'Starts the background worker that subscribes to IoT device telemetry and status topics.',
 )]
-class MqttSubscribeCommand extends Command
+class MqttSubscribeCommand extends Command implements SignalableCommandInterface
 {
     private MqttService $mqttService;
     private EntityManagerInterface $entityManager;
+    private ?MqttClient $client = null;
+    private ?SymfonyStyle $io = null;
 
     public function __construct(MqttService $mqttService, EntityManagerInterface $entityManager)
     {
@@ -29,14 +33,34 @@ class MqttSubscribeCommand extends Command
         $this->entityManager = $entityManager;
     }
 
+    public function getSubscribedSignals(): array
+    {
+        return [SIGINT, SIGTERM];
+    }
+
+    public function handleSignal(int $signal, int|false $previousExitCode = 0): int|false
+    {
+        if ($this->io) {
+            $this->io->newLine();
+            $this->io->warning(sprintf('Received termination signal %d. Shutting down gracefully...', $signal));
+        }
+
+        if ($this->client) {
+            $this->client->interrupt();
+        }
+
+        return false;
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+        $this->io = $io;
         $io->title('MQTT Subscriber Daemon Started');
 
         try {
             // We use a custom Client ID for the subscriber to avoid collisions
-            $client = $this->mqttService->getClient('php_iot_subscriber');
+            $this->client = $this->mqttService->getClient('php_iot_subscriber');
             $io->success('Connected to MQTT Broker.');
         } catch (\Exception $e) {
             $io->error(sprintf('Could not connect to MQTT broker: %s', $e->getMessage()));
@@ -44,7 +68,7 @@ class MqttSubscribeCommand extends Command
         }
 
         // 1. Subscribe to status topic: iot/devices/+/status
-        $client->subscribe('iot/devices/+/status', function (string $topic, string $message) use ($io) {
+        $this->client->subscribe('iot/devices/+/status', function (string $topic, string $message) use ($io) {
             $io->section(sprintf('Received status on topic: %s', $topic));
             $io->text(sprintf('Payload: %s', $message));
 
@@ -67,7 +91,7 @@ class MqttSubscribeCommand extends Command
         });
 
         // 2. Subscribe to telemetry topic: iot/devices/+/telemetry
-        $client->subscribe('iot/devices/+/telemetry', function (string $topic, string $message) use ($io) {
+        $this->client->subscribe('iot/devices/+/telemetry', function (string $topic, string $message) use ($io) {
             $io->section(sprintf('Received telemetry on topic: %s', $topic));
             $io->text(sprintf('Payload: %s', $message));
 
@@ -104,10 +128,20 @@ class MqttSubscribeCommand extends Command
 
         try {
             // Starts the loop that handles receiving messages.
-            $client->loop(true);
+            $this->client->loop(true);
         } catch (MqttClientException $e) {
             $io->error(sprintf('MQTT Loop error occurred: %s', $e->getMessage()));
             return Command::FAILURE;
+        }
+
+        // Clean up connections gracefully on exit
+        try {
+            if ($this->client) {
+                $this->client->disconnect();
+                $io->success('Disconnected cleanly from MQTT Broker.');
+            }
+        } catch (\Exception $e) {
+            // Suppress disconnect errors during cleanup if broker connection was already broken
         }
 
         return Command::SUCCESS;
